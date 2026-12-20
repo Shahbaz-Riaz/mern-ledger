@@ -26,7 +26,14 @@ export const api = {
     request<Account>(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteAccount: (id: string) => request<void>(`/accounts/${id}`, { method: 'DELETE' }),
 
-  listEntries: (accountId: string) => request<Entry[]>(`/accounts/${accountId}/entries`),
+  listEntries: (accountId: string, filters?: { search?: string; from?: string; to?: string }) => {
+    const params = new URLSearchParams();
+    if (filters?.search?.trim()) params.set('search', filters.search.trim());
+    if (filters?.from) params.set('from', filters.from);
+    if (filters?.to) params.set('to', filters.to);
+    const qs = params.toString();
+    return request<Entry[]>(`/accounts/${accountId}/entries${qs ? `?${qs}` : ''}`);
+  },
   createEntry: (accountId: string, data: NewEntryInput) =>
     request<Entry>(`/accounts/${accountId}/entries`, { method: 'POST', body: JSON.stringify(data) }),
   updateEntry: (accountId: string, entryId: string, data: Partial<NewEntryInput>) =>

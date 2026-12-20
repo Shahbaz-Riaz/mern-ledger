@@ -19,6 +19,7 @@ export default function NewEntryRow({ onAdd }: Props) {
 
   const submit = async () => {
     if (!draft.particulars.trim()) return;
+    if ((draft.debit || 0) <= 0 && (draft.credit || 0) <= 0) return;
     setSaving(true);
     try {
       await onAdd(draft);

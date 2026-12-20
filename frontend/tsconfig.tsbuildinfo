@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/api/client.ts","./src/components/entryrow.tsx","./src/components/ledgerbook.tsx","./src/components/newentryrow.tsx","./src/components/sidebar.tsx","./src/types/index.ts","./src/utils/exportpdf.ts"],"version":"5.9.3"}

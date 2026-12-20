@@ -21,6 +21,8 @@ export default function EntryRow({ entry, onUpdate, onDelete }: Props) {
   });
 
   const save = async () => {
+    if (!draft.particulars.trim()) return;
+    if ((draft.debit || 0) <= 0 && (draft.credit || 0) <= 0) return;
     await onUpdate(entry._id, draft);
     setEditing(false);
   };

@@ -9,26 +9,40 @@ export default function App() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [loadingEntries, setLoadingEntries] = useState(false);
+  const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const loadAccounts = useCallback(async () => {
+    setLoadingAccounts(true);
     try {
       const data = await api.listAccounts();
       setAccounts(data);
       if (!selectedId && data.length > 0) setSelectedId(data[0]._id);
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setLoadingAccounts(false);
     }
   }, [selectedId]);
 
-  const loadEntries = useCallback(async (accountId: string) => {
-    try {
-      const data = await api.listEntries(accountId);
-      setEntries(data);
-    } catch (err: any) {
-      setError(err.message);
-    }
-  }, []);
+  const loadEntries = useCallback(
+    async (accountId: string, filters?: { search?: string; from?: string; to?: string }) => {
+      setLoadingEntries(true);
+      try {
+        const data = await api.listEntries(accountId, filters);
+        setEntries(data);
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setLoadingEntries(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     loadAccounts();
@@ -36,9 +50,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (selectedId) loadEntries(selectedId);
+    if (selectedId) loadEntries(selectedId, { search, from: fromDate, to: toDate });
     else setEntries([]);
-  }, [selectedId, loadEntries]);
+  }, [selectedId, search, fromDate, toDate, loadEntries]);
 
   const handleCreateAccount = async (data: { name: string; openingBalance: number; openingType: DrCr }) => {
     setError(null);
@@ -51,15 +65,34 @@ export default function App() {
     }
   };
 
+  const handleUpdateAccount = async (
+    id: string,
+    data: Partial<Pick<Account, 'name' | 'openingBalance' | 'openingType'>>
+  ) => {
+    setError(null);
+    try {
+      const updated = await api.updateAccount(id, data);
+      setAccounts((prev) => prev.map((a) => (a._id === id ? updated : a)));
+      if (selectedId === id) {
+        await loadEntries(id, { search, from: fromDate, to: toDate });
+      }
+    } catch (err: any) {
+      setError(err.message);
+      throw err;
+    }
+  };
+
   const handleDeleteAccount = async (id: string) => {
     setError(null);
     try {
       await api.deleteAccount(id);
-      setAccounts((prev) => prev.filter((a) => a._id !== id));
-      if (selectedId === id) {
-        const remaining = accounts.filter((a) => a._id !== id);
-        setSelectedId(remaining.length ? remaining[0]._id : null);
-      }
+      setAccounts((prev) => {
+        const remaining = prev.filter((a) => a._id !== id);
+        if (selectedId === id) {
+          setSelectedId(remaining.length ? remaining[0]._id : null);
+        }
+        return remaining;
+      });
     } catch (err: any) {
       setError(err.message);
     }
@@ -69,14 +102,11 @@ export default function App() {
     if (!selectedId) return;
     setError(null);
     try {
-      const entry = await api.createEntry(selectedId, data);
-      setEntries((prev) => [...prev, entry]);
-      // Balances above the new row may shift if it wasn't inserted at the end
-      // chronologically, so re-sync from the server rather than trusting the
-      // optimistic append alone.
-      loadEntries(selectedId);
+      await api.createEntry(selectedId, data);
+      await loadEntries(selectedId, { search, from: fromDate, to: toDate });
     } catch (err: any) {
       setError(err.message);
+      throw err;
     }
   };
 
@@ -85,9 +115,10 @@ export default function App() {
     setError(null);
     try {
       await api.updateEntry(selectedId, entryId, data);
-      loadEntries(selectedId);
+      await loadEntries(selectedId, { search, from: fromDate, to: toDate });
     } catch (err: any) {
       setError(err.message);
+      throw err;
     }
   };
 
@@ -96,7 +127,7 @@ export default function App() {
     setError(null);
     try {
       await api.deleteEntry(selectedId, entryId);
-      loadEntries(selectedId);
+      await loadEntries(selectedId, { search, from: fromDate, to: toDate });
     } catch (err: any) {
       setError(err.message);
     }
@@ -110,25 +141,48 @@ export default function App() {
       <Sidebar
         accounts={accounts}
         selectedId={selectedId}
+        loading={loadingAccounts}
         onSelect={setSelectedId}
         onCreate={handleCreateAccount}
+        onUpdate={handleUpdateAccount}
         onDelete={handleDeleteAccount}
       />
       <main className="ledger-main">
         <div style={{ width: '100%', maxWidth: 980 }}>
-          {error && <div className="error-banner">{error}</div>}
+          {error && (
+            <div className="error-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Dismiss error"
+                style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+              >
+                ×
+              </button>
+            </div>
+          )}
           {selectedAccount ? (
             <LedgerBook
               account={selectedAccount}
               entries={entries}
+              loading={loadingEntries}
               pageNo={pageNo}
+              search={search}
+              fromDate={fromDate}
+              toDate={toDate}
+              onSearchChange={setSearch}
+              onFromDateChange={setFromDate}
+              onToDateChange={setToDate}
               onAdd={handleAddEntry}
               onUpdate={handleUpdateEntry}
               onDelete={handleDeleteEntry}
             />
           ) : (
             <div className="ledger-book">
-              <p className="empty-state">Create an account from the sidebar to start a new ledger page.</p>
+              <p className="empty-state">
+                {loadingAccounts ? 'Loading accounts…' : 'Create an account from the sidebar to start a new ledger page.'}
+              </p>
             </div>
           )}
         </div>
